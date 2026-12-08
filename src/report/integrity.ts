@@ -21,6 +21,10 @@ export function audit(state:State,actor:Actor,station:string,month:string){
   const errors:Indicator[]=[];
   const batches=[...state.batches.values()].filter(x=>x.batch.station===station&&x.batch.month===month);
   const demands=[...state.demands.values()].filter(x=>x.demand.station===station&&x.demand.month===month);
+  const waitlists=[...state.waitlists.values()].filter(x=>{
+    const demand=state.demands.get(x.waitlist.demand);
+    return demand&&demand.demand.station===station&&demand.demand.month===month;
+  });
   const claims=[...state.claims.values()].filter(x=>x.station===station&&x.month===month);
   const statements=[...state.statements.values()].filter(x=>x.statement.station===station&&x.statement.month===month);
   const issuedByBatch=new Map<string,number>();
@@ -49,6 +53,21 @@ export function audit(state:State,actor:Actor,station:string,month:string){
     const claimTotal=sum(claims.filter(claim=>claim.demand===entry.demand.id).map(claim=>claim.kg),'需求已发量');
     add(errors,'quantity',entry.demand.id,balance.claimedKg!==claimTotal,'需求和实际发放不一致');
   }
+  for (const entry of waitlists){
+    const id=entry.waitlist.id;
+    const demandExists=state.demands.has(entry.waitlist.demand);
+    add(errors,'contract',id,!demandExists,'候补找不到对应需求');
+    const allocationTotal=sum(entry.allocations.map(allocationId=>{
+      const hold=state.allocations.get(allocationId);
+      return hold&&!hold.releasedNote?hold.allocation.kg:0;
+    }),'候补转实占量');
+    add(errors,'quantity',id,entry.convertedKg!==allocationTotal,'候补已转实占量与占用台账不一致');
+    add(errors,'quantity',id,entry.convertedKg>entry.waitlist.requestedKg,'候补转实占超过申请量');
+    add(errors,'quantity',id,entry.status==='converted'&&entry.convertedKg<entry.waitlist.minimumKg,
+      '已转实占候补未达到其最少实发量');
+    add(errors,'contract',id,entry.status==='open'&&!entry.waitlist.stations.includes(entry.waitlist.station),
+      '候补接受站点不含需求站点');
+  }
   for (const entry of statements){
     let expected=0;
     const id=entry.statement.id;
@@ -69,7 +88,8 @@ export function audit(state:State,actor:Actor,station:string,month:string){
   }
   return {
     station,month,balanced:!errors.length,
-    counts:{batches:batches.length,demands:demands.length,claims:claims.length,statements:statements.length},
+    counts:{batches:batches.length,demands:demands.length,waitlists:waitlists.length,
+      claims:claims.length,statements:statements.length},
     errors:errors.sort((a,b)=>ordered(a.kind,b.kind)||ordered(a.entry,b.entry)||ordered(a.reason,b.reason))
   };
 }

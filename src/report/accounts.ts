@@ -3,6 +3,7 @@ import {ordered,present,product,requireValue,sum} from '../core/input.js';
 import {demandBalance} from '../business/claims.js';
 import {permissions,stationOf} from '../business/directory.js';
 import {supplyBalance} from '../business/supply.js';
+import {waitlistHeadroom} from '../business/waitlist.js';
 import type {Actor,State} from '../business/model.js';
 
 export function supplyView(state:State,user:Actor,id:string){
@@ -46,7 +47,20 @@ export function demandView(state:State,user:Actor,id:string){
       state:entry.releasedNote?'released':entry.claim?'issued':'reserved',
       claim:entry.claim
     }));
-  return {demand,raisedBy,customer:agreement.customer,use:agreement.purpose,balance:demandBalance(state,id),allocations};
+  const waitlists=[...state.waitlists.values()].filter(entry=>entry.waitlist.demand===id)
+    .sort((a,b)=>a.sequence-b.sequence)
+    .map(entry=>({
+      id:entry.waitlist.id,
+      status:entry.status,
+      requestedKg:entry.waitlist.requestedKg,
+      minimumKg:entry.waitlist.minimumKg,
+      convertedKg:entry.convertedKg,
+      remainingKg:entry.waitlist.requestedKg-entry.convertedKg,
+      confirmBy:entry.waitlist.confirmBy,
+      allocations:[...entry.allocations]
+    }));
+  return {demand,raisedBy,customer:agreement.customer,use:agreement.purpose,
+    balance:demandBalance(state,id),waitlistHeadroom:waitlistHeadroom(state,id),allocations,waitlists};
 }
 
 export function agreementView(state:State,user:Actor,id:string){

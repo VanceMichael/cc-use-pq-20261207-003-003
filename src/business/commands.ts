@@ -1,6 +1,7 @@
 import {addAgreement,addStation} from './directory.js';
 import {checkCertificate,fileCertificate,instructBatch,recordIntake,releaseBatch} from './supply.js';
 import {issueClaim,placeDemand,release,reserve} from './claims.js';
+import {acceptWaitlist,expireWaitlist,processArrivals} from './waitlist.js';
 import {dispatchStatement,issueStatement,receiveStatement} from './settlement.js';
 import {addPayment,reversePayment} from './payments.js';
 import {fields,ref,requireValue} from '../core/input.js';
@@ -14,6 +15,9 @@ export const commands={
   'check-certificate':checkCertificate,
   'release-batch':releaseBatch,
   'place-demand':placeDemand,
+  'accept-waitlist':acceptWaitlist,
+  'process-arrivals':processArrivals,
+  'expire-waitlist':expireWaitlist,
   'reserve-allocation':reserve,
   'release-allocation':release,
   'issue-claim':issueClaim,

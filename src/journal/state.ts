@@ -8,6 +8,7 @@ export function empty():State{
     batches:new Map(),
     certificates:new Map(),
     demands:new Map(),
+    waitlists:new Map(),
     allocations:new Map(),
     claims:new Map(),
     statements:new Map(),
@@ -54,6 +55,44 @@ export function replay(state:State,event:Event,actor:string){
     }
     case 'demand-placed': {
       state.demands.set(event.value.id,{demand:event.value,raisedBy:actor});
+      break;
+    }
+    case 'waitlist-accepted': {
+      state.waitlists.set(event.value.id,{
+        waitlist:event.value,
+        raisedBy:actor,
+        sequence:state.waitlists.size+1,
+        status:'open',
+        convertedKg:0,
+        allocations:[],
+        events:[]
+      });
+      break;
+    }
+    case 'waitlist-converted': {
+      const entry=present(state.waitlists,event.waitlist);
+      entry.convertedKg+=event.kg;
+      entry.allocations=[...entry.allocations,event.allocation];
+      if (entry.convertedKg>=entry.waitlist.requestedKg) entry.status='converted';
+      entry.events=[...entry.events,{
+        kind:'converted',at:event.at,by:event.by,allocation:event.allocation,kg:event.kg,
+        reason:'达到可接受最低实发量，候补转为实占'
+      }];
+      break;
+    }
+    case 'waitlist-retained': {
+      const entry=present(state.waitlists,event.waitlist);
+      entry.events=[...entry.events,{
+        kind:'retained',at:event.at,by:event.by,allocation:null,kg:0,reason:event.reason
+      }];
+      break;
+    }
+    case 'waitlist-expired': {
+      const entry=present(state.waitlists,event.waitlist);
+      entry.status='expired';
+      entry.events=[...entry.events,{
+        kind:'expired',at:event.at,by:event.by,allocation:null,kg:0,reason:event.reason
+      }];
       break;
     }
     case 'allocation-reserved': {

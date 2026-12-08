@@ -20,13 +20,30 @@ export function settlementPreview(state:State,station:string,month:string){
     if (entry.claim||entry.releasedNote!==null||entry.allocation.station!==station) return false;
     return present(state.demands,entry.allocation.demand).demand.month===month;
   }).map(entry=>entry.allocation.id).sort(ordered);
+  const unfulfilledWaitlists=[...state.waitlists.values()]
+    .filter(entry=>present(state.demands,entry.waitlist.demand).demand.station===station&&
+      present(state.demands,entry.waitlist.demand).demand.month===month&&entry.status!=='converted')
+    .sort((a,b)=>a.sequence-b.sequence)
+    .map(entry=>({
+      id:entry.waitlist.id,
+      demand:entry.waitlist.demand,
+      customer:present(state.agreements,present(state.demands,entry.waitlist.demand).demand.agreement).customer,
+      status:entry.status,
+      requestedKg:entry.waitlist.requestedKg,
+      minimumKg:entry.waitlist.minimumKg,
+      convertedKg:entry.convertedKg,
+      outstandingKg:entry.waitlist.requestedKg-entry.convertedKg,
+      confirmBy:entry.waitlist.confirmBy,
+      lastReason:entry.events.at(-1)?.reason??null
+    }));
+  const openWaitlists=unfulfilledWaitlists.filter(row=>row.status==='open').map(row=>row.id);
   const missing=[...state.batches.values()].filter(entry=>
     entry.batch.station===station&&entry.batch.month===month&&entry.intakes.length&&!entry.releasedCertificate
   ).map(entry=>entry.batch.id).sort(ordered);
   const totalKg=sum(lines.map(l=>l.kg),'结算额度');
   const totalCents=sum(lines.map(l=>l.dueCents),'结算金额');
   const proof=digest({station,month,lines});
-  return {lines,pending,missing,totalKg,totalCents,proof};
+  return {lines,pending,missing,unfulfilledWaitlists,openWaitlists,totalKg,totalCents,proof};
 }
 
 export function issueStatement(state:State,{actor,at}:Context,raw:unknown):Event[]{
@@ -40,7 +57,9 @@ export function issueStatement(state:State,{actor,at}:Context,raw:unknown):Event
   absent(state.statements,id);
   ensureOpen(state,station,month);
   requireValue(month<at.slice(0,7),'statement-period','业务月结束后方可关账');
-  const {lines,pending,missing,totalKg,totalCents,proof}=settlementPreview(state,station,month);
+  const {lines,pending,missing,openWaitlists,totalKg,totalCents,proof}=settlementPreview(state,station,month);
+  requireValue(!openWaitlists.length,'statement-waitlist',
+    '仍有到期待处理的候补，请先办理期限处理：'+openWaitlists.join(', '),409);
   requireValue(lines.length,'statement-empty','没有可以出具的已发权益',409);
   requireValue(!pending.length&&!missing.length,'statement-pending',
     '未发放占用或未确认签收：'+[...pending,...missing].join(', '),409);

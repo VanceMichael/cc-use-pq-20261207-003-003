@@ -2,7 +2,7 @@ import {permissions} from '../business/directory.js';
 import type {Actor,Event,State} from '../business/model.js';
 import {ordered,present,requireValue,selected} from '../core/input.js';
 
-export const subjects=['batch','demand','claim','statement'] as const;
+export const subjects=['batch','demand','waitlist','claim','statement'] as const;
 export type Subject=typeof subjects[number];
 
 export interface JournalLine {
@@ -17,6 +17,7 @@ interface Links {
   batch:Set<string>;
   certificate:Set<string>;
   demand:Set<string>;
+  waitlist:Set<string>;
   allocation:Set<string>;
   claim:Set<string>;
   statement:Set<string>;
@@ -28,6 +29,7 @@ function links():Links{
     batch:new Set(),
     certificate:new Set(),
     demand:new Set(),
+    waitlist:new Set(),
     allocation:new Set(),
     claim:new Set(),
     statement:new Set(),
@@ -54,7 +56,19 @@ function fromDemand(state:State,id:string){
     chain.allocation.add(hold.allocation.id);
     if (hold.claim) addClaim(state,chain,hold.claim);
   }
+  for (const entry of state.waitlists.values()){
+    if (entry.waitlist.demand!==id) continue;
+    chain.waitlist.add(entry.waitlist.id);
+    for (const allocation of entry.allocations) chain.allocation.add(allocation);
+  }
   return chain;
+}
+
+function fromWaitlist(state:State,id:string){
+  const entry=present(state.waitlists,id);
+  const chain=fromDemand(state,entry.waitlist.demand);
+  chain.waitlist.add(id);
+  return {station:entry.waitlist.station,chain};
 }
 
 function fromBatch(state:State,id:string){
@@ -90,6 +104,7 @@ function target(state:State,subject:Subject,id:string){
     station:present(state.demands,id).demand.station,
     chain:fromDemand(state,id)
   };
+  if (subject==='waitlist') return fromWaitlist(state,id);
   if (subject==='statement') return {
     station:present(state.statements,id).statement.station,
     chain:fromStatement(state,id)
@@ -107,6 +122,10 @@ function match(chain:Links,event:Event){
     case 'certificate-checked': return chain.certificate.has(event.certificate);
     case 'batch-released': return chain.batch.has(event.batch);
     case 'demand-placed': return chain.demand.has(event.value.id);
+    case 'waitlist-accepted': return chain.waitlist.has(event.value.id);
+    case 'waitlist-converted':
+    case 'waitlist-retained':
+    case 'waitlist-expired': return chain.waitlist.has(event.waitlist);
     case 'allocation-reserved': return chain.allocation.has(event.value.id);
     case 'allocation-released': return chain.allocation.has(event.allocation);
     case 'claim-issued': return chain.claim.has(event.value.id);

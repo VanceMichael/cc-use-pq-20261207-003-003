@@ -129,6 +129,34 @@ export interface StatementEntry {
   receipts:ReadonlyMap<string,{code:string;receivedAt:string}>;
 }
 
+export interface Waitlist {
+  id:string;
+  demand:string;
+  station:string;
+  stations:string[];
+  pathways:Pathway[];
+  confirmBy:string;
+  requestedKg:number;
+  minimumKg:number;
+  memo:string;
+}
+export interface WaitlistEvent {
+  kind:'converted'|'retained'|'expired';
+  at:string;
+  by:string;
+  allocation:string|null;
+  kg:number;
+  reason:string;
+}
+export interface WaitlistEntry {
+  waitlist:Waitlist;
+  raisedBy:string;
+  sequence:number;
+  status:'open'|'converted'|'expired';
+  convertedKg:number;
+  allocations:string[];
+  events:WaitlistEvent[];
+}
 export interface Payment {
   id:string;
   statement:string;
@@ -161,6 +189,10 @@ export type Event=
  | {type:'certificate-checked';certificate:string;value:Check}
  | {type:'batch-released';batch:string;certificate:string}
  | {type:'demand-placed';value:Demand}
+ | {type:'waitlist-accepted';value:Waitlist}
+ | {type:'waitlist-converted';waitlist:string;allocation:string;kg:number;at:string;by:string}
+ | {type:'waitlist-retained';waitlist:string;at:string;by:string;shortfallKg:number;reason:string}
+ | {type:'waitlist-expired';waitlist:string;at:string;by:string;reason:string}
  | {type:'allocation-reserved';value:Allocation}
  | {type:'allocation-released';allocation:string;note:string}
  | {type:'claim-issued';value:Claim}
@@ -198,6 +230,7 @@ export interface State {
   batches:Map<string,BatchEntry>;
   certificates:Map<string,CertificateEntry>;
   demands:Map<string,DemandEntry>;
+  waitlists:Map<string,WaitlistEntry>;
   allocations:Map<string,AllocationEntry>;
   claims:Map<string,Claim>;
   statements:Map<string,StatementEntry>;

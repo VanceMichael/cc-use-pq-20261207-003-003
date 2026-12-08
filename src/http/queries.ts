@@ -13,6 +13,7 @@ import {packet} from '../report/evidence-packet.js';
 import {supplyGap} from '../report/supply-gap.js';
 import {dispatchBoard} from '../report/dispatch-board.js';
 import {receivingTrace} from '../report/receiving-trace.js';
+import {waitlistBoard,waitlistView} from '../report/waitlist-board.js';
 import {timeline,type JournalLine} from '../report/timeline.js';
 import {parameter,queryKeys} from './transport.js';
 
@@ -26,13 +27,14 @@ export function query(state:State,user:Actor,parts:string[],url:URL,history:Jour
       demands:demandView,
       claims:claimView,
       agreements:agreementView,
-      statements:statementView
+      statements:statementView,
+      waitlists:waitlistView
     };
     if (Object.hasOwn(plain,kind)){
       queryKeys(url,[]);
       return plain[kind as keyof typeof plain](state,user,id);
     }
-    if (kind==='stations'||kind==='obligations'||kind==='audit'||kind==='intake-desk'||kind==='settlement-preview'||kind==='cash-book'||kind==='supply-gap'){
+    if (kind==='stations'||kind==='obligations'||kind==='audit'||kind==='intake-desk'||kind==='settlement-preview'||kind==='cash-book'||kind==='supply-gap'||kind==='waitlist-board'){
       queryKeys(url,['month']);
       const month=period(parameter(url,'month'));
       if (kind==='stations') return stationView(state,user,id,month);
@@ -40,6 +42,7 @@ export function query(state:State,user:Actor,parts:string[],url:URL,history:Jour
       if (kind==='audit') return audit(state,user,id,month);
       if (kind==='intake-desk') return intakeDesk(state,user,id,month);
       if (kind==='supply-gap') return supplyGap(state,user,id,month);
+      if (kind==='waitlist-board') return waitlistBoard(state,user,id,month);
       if (kind==='cash-book') return cashBook(state,user,id,month);
       permissions(user,['finance','administrator'],id);
       return settlementPreview(state,id,month);
